@@ -1,6 +1,11 @@
+'use client';
+
+import { useState, useRef } from 'react';
+import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Progress } from '@/components/ui/progress';
 import { Navbar } from '@/components/navbar';
 import { Footer } from '@/components/footer';
 import {
@@ -12,9 +17,110 @@ import {
   ArrowRight,
   Check,
   Sparkles,
+  Upload,
+  Loader2,
+  X,
 } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import type { PDFDocument, ProcessingProgress } from '@/lib/types';
 
 export default function Home() {
+  const router = useRouter();
+  const [isDragging, setIsDragging] = useState(false);
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [progress, setProgress] = useState<ProcessingProgress | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleFile = async (file: File) => {
+    if (file.type !== 'application/pdf') {
+      setError('Please upload a PDF file');
+      return;
+    }
+
+    setIsProcessing(true);
+    setError(null);
+    setProgress({
+      stage: 'uploading',
+      progress: 0,
+      message: 'Uploading file...',
+    });
+
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+
+      setProgress({
+        stage: 'parsing',
+        progress: 30,
+        message: 'Parsing PDF structure...',
+      });
+
+      const response = await fetch('/api/upload', {
+        method: 'POST',
+        body: formData,
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || 'Failed to process PDF');
+      }
+
+      setProgress({
+        stage: 'processing',
+        progress: 80,
+        message: 'Processing content...',
+      });
+
+      const document: PDFDocument = await response.json();
+
+      setProgress({
+        stage: 'complete',
+        progress: 100,
+        message: 'Complete!',
+      });
+
+      // Store document in sessionStorage and redirect to viewer
+      setTimeout(() => {
+        sessionStorage.setItem('pdfDocument', JSON.stringify(document));
+        router.push('/viewer');
+      }, 500);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to process PDF');
+      setIsProcessing(false);
+      setProgress({
+        stage: 'error',
+        progress: 0,
+        message: 'Error processing PDF',
+      });
+    }
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragging(false);
+
+    const file = e.dataTransfer.files[0];
+    if (file) {
+      handleFile(file);
+    }
+  };
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragging(true);
+  };
+
+  const handleDragLeave = () => {
+    setIsDragging(false);
+  };
+
+  const handleFileInput = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      handleFile(file);
+    }
+  };
   return (
     <div className="flex min-h-screen flex-col">
       <Navbar />
@@ -28,10 +134,100 @@ export default function Home() {
                   <span className="italic font-normal">Accessible</span>
                   <br />
                   Intelligence
-                </h1>
+          </h1>
                 <p className="text-xl sm:text-2xl leading-relaxed text-muted-foreground max-w-3xl mx-auto font-normal mb-12 px-4">
-                  We are a collective of builders, thinkers, and creators working to design technology that earns trust, amplifies human potential, and makes life meaningfully better.
+                  Convert your PDF documents into beautiful, accessible web pages with structure preservation and scalable navigation.
                 </p>
+                
+                {/* File Upload Section */}
+                <div className="mb-12 max-w-2xl mx-auto">
+                  <div
+                    onDrop={handleDrop}
+                    onDragOver={handleDragOver}
+                    onDragLeave={handleDragLeave}
+                    className={cn(
+                      'border-2 border-dashed rounded-sm p-12 text-center transition-all duration-200',
+                      isDragging
+                        ? 'border-foreground bg-muted/30'
+                        : 'border-border/50 hover:border-foreground/30 hover:bg-muted/10',
+                      isProcessing && 'pointer-events-none opacity-60'
+                    )}
+                    role="button"
+                    tabIndex={0}
+                    aria-label="Upload PDF file"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        fileInputRef.current?.click();
+                      }
+                    }}
+                  >
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept=".pdf,application/pdf"
+                      onChange={handleFileInput}
+                      className="hidden"
+                      aria-label="Select PDF file"
+                    />
+
+                    {isProcessing ? (
+                      <div className="space-y-6">
+                        <div className="flex justify-center">
+                          <Loader2 className="h-8 w-8 animate-spin text-foreground" />
+                        </div>
+                        {progress && (
+                          <div className="space-y-3 max-w-md mx-auto">
+                            <p className="text-base font-normal text-foreground">{progress.message}</p>
+                            <Progress value={progress.progress} className="w-full h-1 rounded-full" />
+                            <p className="text-sm text-muted-foreground">{progress.progress}%</p>
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="space-y-6">
+                        <div className="flex justify-center">
+                          <div className="rounded-sm bg-muted/20 p-4">
+                            <Upload className="h-6 w-6 text-foreground" />
+                          </div>
+                        </div>
+                        <div>
+                          <p className="text-lg font-normal mb-2 text-foreground">
+                            Drop your PDF here, or{' '}
+                            <button
+                              onClick={() => fileInputRef.current?.click()}
+                              className="text-foreground hover:underline font-normal transition-all duration-150 underline-offset-4"
+                            >
+                              browse
+                            </button>
+                          </p>
+                          <p className="text-sm text-muted-foreground font-normal">
+                            Supports large documents with complex structures
+                          </p>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {error && (
+                    <div className="mt-4 rounded-sm bg-destructive/10 border border-destructive/20 p-4 flex items-start gap-3">
+                      <X className="h-5 w-5 text-destructive flex-shrink-0 mt-0.5" />
+                      <div className="flex-1">
+                        <p className="text-sm font-normal text-destructive">Error</p>
+                        <p className="text-sm text-destructive/80 mt-1">{error}</p>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => setError(null)}
+                        aria-label="Dismiss error"
+                        className="h-6 w-6"
+                      >
+                        <X className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  )}
+                </div>
+
                 <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
                   <Link href="/sign-up">
                     <Button size="lg" className="text-base px-8 py-3 h-auto rounded-sm bg-foreground text-background hover:bg-foreground/90 transition-colors duration-150 border-0 font-normal">
@@ -111,8 +307,8 @@ export default function Home() {
               </h2>
               <p className="text-lg text-muted-foreground italic font-normal">
                 Stories. Updates. Perspectives.
-              </p>
-            </div>
+          </p>
+        </div>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
               {[
                 {
@@ -143,7 +339,7 @@ export default function Home() {
                 </div>
               ))}
             </div>
-          </div>
+        </div>
         </section>
       </main>
       <Footer />

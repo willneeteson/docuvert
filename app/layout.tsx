@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist_Mono, Average, Rethink_Sans } from "next/font/google";
 import "./globals.css";
 import { AccessibilityWidget } from "@/components/accessibility-widget";
+import { ThemeProvider } from "@/components/theme-provider";
 
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
@@ -31,15 +32,22 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <head>
         <meta name="color-scheme" content="light dark" />
       </head>
       <body
         className={`${rethinkSans.variable} ${geistMono.variable} ${average.variable} antialiased`}
       >
-        {children}
-        <AccessibilityWidget />
+        <ThemeProvider
+          attribute="class"
+          defaultTheme="system"
+          enableSystem
+          disableTransitionOnChange={false}
+        >
+          {children}
+          <AccessibilityWidget />
+        </ThemeProvider>
       </body>
     </html>
   );

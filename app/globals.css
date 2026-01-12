@@ -123,7 +123,7 @@
     @apply border-border outline-ring/50;
   }
   html {
-    font-size: calc(1rem * var(--accessibility-font-size, 1));
+    font-size: calc(100% * var(--accessibility-font-size-multiplier, 1));
   }
   
   body {

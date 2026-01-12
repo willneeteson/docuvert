@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { PDFUpload } from '@/components/pdf-upload';
 import { PDFViewer } from '@/components/pdf-viewer';
 import { DocumentSidebar } from '@/components/document-sidebar';
@@ -10,6 +10,20 @@ import type { PDFDocument } from '@/lib/types';
 export default function ViewerPage() {
   const [document, setDocument] = useState<PDFDocument | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
+
+  // Load document from sessionStorage on mount (from landing page upload)
+  useEffect(() => {
+    const storedDocument = sessionStorage.getItem('pdfDocument');
+    if (storedDocument) {
+      try {
+        const parsed = JSON.parse(storedDocument);
+        setDocument(parsed);
+        sessionStorage.removeItem('pdfDocument'); // Clear after loading
+      } catch (e) {
+        console.error('Failed to parse stored document', e);
+      }
+    }
+  }, []);
 
   const handleBack = () => {
     setDocument(null);
